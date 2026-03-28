@@ -1,58 +1,61 @@
 #!/usr/bin/env python3
-"""PPM image generator — create images without any libraries."""
-import sys, math
+"""ppm_gen - Generate PPM (Portable Pixmap) images."""
+import argparse, math, sys
 
-def write_ppm(filename, pixels, w, h):
-    with open(filename, 'wb') as f:
-        f.write(f'P6\n{w} {h}\n255\n'.encode())
-        for y in range(h):
-            for x in range(w):
-                r, g, b = pixels[y][x]
-                f.write(bytes([r, g, b]))
-
-def gradient(w=256, h=256):
-    return [[(x, y, 128) for x in range(w)] for y in range(h)]
-
-def plasma(w=256, h=256):
+def mandelbrot(w, h, max_iter=100):
     pixels = []
-    for y in range(h):
+    for py in range(h):
         row = []
-        for x in range(w):
-            v = math.sin(x/16) + math.sin(y/16) + math.sin((x+y)/16) + math.sin(math.sqrt(x*x+y*y)/8)
-            r = int((math.sin(v * math.pi) + 1) * 127)
-            g = int((math.sin(v * math.pi + 2) + 1) * 127)
-            b = int((math.sin(v * math.pi + 4) + 1) * 127)
-            row.append((r, g, b))
+        for px in range(w):
+            x0 = (px / w) * 3.5 - 2.5
+            y0 = (py / h) * 2.0 - 1.0
+            x, y, i = 0.0, 0.0, 0
+            while x*x + y*y <= 4 and i < max_iter:
+                x, y = x*x - y*y + x0, 2*x*y + y0
+                i += 1
+            if i == max_iter: row.append((0,0,0))
+            else:
+                t = i / max_iter
+                r = int(9*(1-t)*t*t*t*255)
+                g = int(15*(1-t)*(1-t)*t*t*255)
+                b = int(8.5*(1-t)*(1-t)*(1-t)*t*255)
+                row.append((r,g,b))
         pixels.append(row)
     return pixels
 
-def checkerboard(w=256, h=256, sq=32):
-    return [[((200,200,200) if ((x//sq)+(y//sq))%2==0 else (50,50,50)) for x in range(w)] for y in range(h)]
-
-def mandelbrot_img(w=256, h=256, max_iter=50):
+def julia(w, h, cr=-0.7, ci=0.27015, max_iter=100):
     pixels = []
-    for y in range(h):
+    for py in range(h):
         row = []
-        for x in range(w):
-            x0 = (x/w)*3.5 - 2.5; y0 = (y/h)*2 - 1
-            zx, zy, i = 0, 0, 0
-            while zx*zx+zy*zy < 4 and i < max_iter:
-                zx, zy = zx*zx-zy*zy+x0, 2*zx*zy+y0; i += 1
+        for px in range(w):
+            x = (px / w) * 3.0 - 1.5
+            y = (py / h) * 3.0 - 1.5
+            i = 0
+            while x*x + y*y <= 4 and i < max_iter:
+                x, y = x*x - y*y + cr, 2*x*y + ci
+                i += 1
             t = i / max_iter
-            row.append((int(9*(1-t)*t*t*t*255), int(15*(1-t)*(1-t)*t*t*255), int(8.5*(1-t)*(1-t)*(1-t)*t*255)))
+            row.append((int(t*255), int(t*128), int((1-t)*255)))
         pixels.append(row)
     return pixels
 
-GENS = {'gradient': gradient, 'plasma': plasma, 'checkerboard': checkerboard, 'mandelbrot': mandelbrot_img}
+def write_ppm(path, pixels, w, h):
+    with open(path, "w") as f:
+        f.write(f"P3\n{w} {h}\n255\n")
+        for row in pixels:
+            for r,g,b in row: f.write(f"{r} {g} {b} ")
+            f.write("\n")
 
-if __name__ == '__main__':
-    import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument('pattern', choices=list(GENS.keys()), default='plasma', nargs='?')
-    p.add_argument('-o', '--output', default='output.ppm')
-    p.add_argument('-W', '--width', type=int, default=256)
-    p.add_argument('-H', '--height', type=int, default=256)
-    args = p.parse_args()
-    pixels = GENS[args.pattern](args.width, args.height)
-    write_ppm(args.output, pixels, args.width, args.height)
-    print(f"Wrote {args.output} ({args.width}x{args.height})")
+def main():
+    p = argparse.ArgumentParser(description="Generate PPM images")
+    p.add_argument("pattern", choices=["mandelbrot","julia"])
+    p.add_argument("-W","--width", type=int, default=320)
+    p.add_argument("-H","--height", type=int, default=240)
+    p.add_argument("-o","--output", default="out.ppm")
+    a = p.parse_args()
+    gen = {"mandelbrot":mandelbrot,"julia":julia}[a.pattern]
+    pixels = gen(a.width, a.height)
+    write_ppm(a.output, pixels, a.width, a.height)
+    print(f"Wrote {a.output}: {a.width}x{a.height} {a.pattern}")
+
+if __name__ == "__main__": main()
